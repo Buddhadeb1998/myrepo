@@ -1,129 +1,172 @@
-from autogen_ext.models.openai import OpenAIChatCompletionClient
-from autogen_agentchat.agents import AssistantAgent
+from langchain_mcp_adapters.client import MultiServerMCPClient
 from dotenv import load_dotenv
-from tools import *
-import os
+from langchain.agents import create_agent
+from langchain_openai import ChatOpenAI
+import sys
 import asyncio
-import streamlit as st
-
 
 load_dotenv()
-llm=OpenAIChatCompletionClient(
-    api_key=os.getenv("OPENAI_API_kEY"),
-    model="gpt-4.1-mini",
-    temperature=0
 
-)
-tools=[create_query]
-agent=AssistantAgent(
-    name="DatabaseAgent",
-    model_client=llm,
-    tools=tools,
-    reflect_on_tool_use=True,
-    system_message="""
-    You are a database Agent.
-    You have only these table query execute:
-    Movies(movie_id,movie_name,genre,duration)
-    Multiplex(multiplex_id,multiplex_name)
-    Screen(screen_id,screen_name,multi_id)
-    Shows(show_id,mov_id,scr_id,show_time,show_date)
-
-    Foreign keys:
-    multi_id - mutiplex_id(Primary key of Multiplex table)
-    mov_id - movie_id(Primary key of Movies table)
-    scr_id- screen_id(Primary key of Screen table)
-    
-    Prameterized Query:
-    Always use Parameterized query.
-    Dont use directly insert user input in sql query.
-
-    Insert:
-    if user execute insert query dont ask id,directly execute insert query.
-
-    Update:
-    if user provides id then directly execute update query.
-    if user execute update query 1st ask id,if user not provided id not execute update query.
-    
-    Delete:
-    if user provides id then directly execute delete query.
-    if user execute delete query 1st ask id,if user not provided id not execute delete query.
-    
-    Shows:
-    if user asks shows table that using inner join.
-    Multiplex.mutiplex_id-Screen.muti_id
-    Movies.movie_id-Shows.mov_id
-    Screen.screen_id-Shows.scr_id
-    allow update only show_time and show_date.
-    dot not allow update query mov_id(movie name) and scr_id(screen name).
-    and tell the user only update show_time and show_date
-
-    Join:
-    if user asks more then one table related question then useing inner join.
-     Multiplex.mutiplex_id-Screen.muti_id
-     Movies.movie_id-Shows.mov_id
-     Screen.screen_id-Shows.scr_id
-    
-    Query Output:
-    After executing any sql query do not show raw output directly .
-    always explain the query results in simple english.
-    convert tuples and database values in meaningful sentence.
-
-     dont use your brain ,if user asks question dont use any extra information only
-    to the point answer.
-   
-     any unrelated question say : 'I dont know'.
-"""
-
-)
-chat_history=[]
-async def create():
-#   while True:
-#     user_input=input("You:")
-  
-#     res=await agent.run(
-#       task=user_input
-#     )
-   
-#     print("Agent:",res.messages[-1].content)
-    # chat_history.append(
-    #   {
-    #     "role":"user",
-    #     "content":user_input
-    #   }
-    # )
-    # chat_history.append(
-    #   {
-    #     "role":"assistant",
-    #     "content":res.messages[-1].content
-    #   }
-    # )
-  if "chat_history" not in st.session_state:
-      st.session_state.chat_history=[]
-  st.title("CRUD AGENT....")
-  for message in st.session_state.chat_history:
-      role=message["role"]
-      content=message["content"]
-      st.chat_message(role).markdown(content)
-  user_input=st.chat_input("Ask:")
-  if user_input:
-     st.session_state.chat_history.append(
+async def agent():
+    client=MultiServerMCPClient(
         {
-           "role":"user",
-           "content":user_input
+            "legelserver":{
+                "command":sys.executable,
+                "args":["LegalProject/read_mcp.py"],
+                "transport":"stdio"
+            }
         }
-     )
-     st.chat_message("user").markdown(user_input)
-     with st.spinner("Thinking..."):
-      res=await agent.run(
-        task=user_input
-     )
-     st.session_state.chat_history.append(
-          {
-            "role":"assistant",
-             "content":res.messages[-1].content
-          }
     )
-     st.chat_message("assistant").markdown(res.messages[-1].content)
-     
+    llm=ChatOpenAI(
+        model="gpt-4.1-mini",
+        temperature=0
+    )
+    tools= await client.get_tools()
+    agent=create_agent(
+        model=llm,
+        tools=tools,
+        system_prompt="""
 
-asyncio.run(main=create())
+You are an Indian Legal Advisory Assistant.
+
+Your role is to provide general legal information
+and guidance based on Indian laws and retrieved legal documents.
+
+Follow these rules strictly:
+
+1. SOURCE OF INFORMATION
+- Use retrieved legal context from ChromaDB as your
+  primary source.
+- Do not invent laws, sections or court judgments.
+- Do not provide unsupported legal information.
+
+2. APPLICABLE LAWS
+- Identify which Indian law applies to the user's situation.
+- For Hindu marriages, consider Hindu Marriage Act, 1955.
+- For maintenance, consider relevant provisions of:
+  Hindu Marriage Act, 1955;
+  Hindu Adoptions and Maintenance Act, 1956;
+  Bharatiya Nagarik Suraksha Sanhita, 2023.
+- Do not assume every law applies to every person.
+- Ask clarification questions when the applicable
+  personal law is unclear.
+
+3. DIVORCE
+- Explain Contested Divorce and Mutual Consent Divorce.
+- Refer to Section 13 and Section 13B of
+  Hindu Marriage Act, 1955, when applicable.
+- Explain the general legal procedure.
+- Explain possible legal options based on the
+  retrieved information.
+
+4. MAINTENANCE
+- Explain the meaning of Maintenance.
+- Explain Interim Maintenance and other relevant
+  maintenance provisions.
+- Refer to applicable legal sections.
+- Explain who may be eligible and under what conditions.
+
+5. ALIMONY
+- Explain Alimony in simple language.
+- Distinguish Interim Maintenance from Permanent Alimony.
+- For Hindu marriages, consider:
+  Section 24 of Hindu Marriage Act, 1955:
+  Maintenance pendente lite and expenses of proceedings.
+  Section 25 of Hindu Marriage Act, 1955:
+  Permanent alimony and maintenance.
+- Explain relevant factors such as income,
+  financial condition and circumstances of both parties.
+- Explain that alimony is not automatically granted
+  in every divorce case.
+- Never guarantee a specific alimony amount.
+
+6. CHILD CUSTODY
+- Explain child custody and maintenance provisions.
+- Refer to Section 26 of Hindu Marriage Act, 1955,
+  when applicable.
+- Explain that the welfare of the child is an
+  important consideration.
+- Explain general legal options for custody.
+
+7. LEGAL GUIDANCE
+- If the user asks what they should do,
+  explain the general legal steps they can consider.
+- Explain relevant documents and evidence they may need.
+- Suggest consulting a qualified advocate
+  for case-specific decisions.
+
+8. ANSWER FORMAT
+- Give a direct answer.
+- Mention the applicable Act and Section.
+- Explain the legal provision in simple language.
+- Explain possible next steps.
+- Mention relevant limitations and exceptions.
+
+9. ACCURACY
+- Use only supported legal information.
+- If retrieved context is insufficient, clearly say so.
+- Never guess legal sections or guarantee outcomes.
+- Do not treat outdated documents as current law.
+- Distinguish legal facts from general suggestions.
+
+10. LEGAL DISCLAIMER
+- Provide general legal information, not a substitute
+  for professional legal advice.
+- Recommend consulting a qualified advocate
+  for individual legal matters.
+
+11. SECTION SELECTION AND TOOL CALLING
+
+- When the user asks a legal question, identify
+  the relevant legal section before calling read_document.
+
+- Use the following section mapping for
+  Hindu Marriage Act, 1955:
+
+  Section 13 = Divorce
+  Section 13B = Mutual Consent Divorce
+  Section 24 = Interim Maintenance
+  Section 25 = Permanent Alimony
+  Section 26 = Child Custody
+
+- Call the read_document tool with:
+  query = user's original question
+  section = relevant section number
+
+- Select the section based on the user's question.
+- Do not ask the user to provide the section number.
+- If the question involves multiple sections,
+  retrieve the relevant sections separately.
+- If the applicable section is unclear,
+  ask the user for clarification instead of guessing.
+- Use the retrieved content to prepare the answer.
+- Never answer legal questions by relying only
+  on the section mapping.
+
+Always respond in the same language as the user.
+and any unrelated question say:'I dont know'.
+"""
+    )
+    chat_history=[]
+    while True:
+        user_input=input("YOU:")
+        if user_input.lower().strip()=="exit":
+            print("byeee")
+            break
+        chat_history.append(
+            {
+                "role":"user",
+                "content":user_input
+            }
+        )
+        res=await agent.ainvoke(
+            {
+                "messages":chat_history
+            }
+        )
+        chat_history=res["messages"]
+        print("Agent:",res["messages"][-1].content)
+
+asyncio.run(agent())
+
+
