@@ -48,7 +48,7 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_chroma import Chroma
 from langchain_core.documents import Document
 
-from RAG.vector_utils import clear_collection
+from vector_utils import clear_collection
 
 load_dotenv()
 
