@@ -54,7 +54,7 @@ from langchain_openai import OpenAIEmbeddings
 from pypdf import PdfReader
 from langchain_chroma import Chroma
 
-from RAG.vector_utils import clear_collection
+from vector_utils import clear_collection
 
 load_dotenv()
 
