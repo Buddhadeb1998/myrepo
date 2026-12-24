@@ -1,0 +1,101 @@
+# from dotenv import load_dotenv
+# from langchain_openai import OpenAIEmbeddings
+# from langchain_text_splitters import RecursiveCharacterTextSplitter
+# from langchain_chroma import Chroma
+# from docx import Document
+
+# load_dotenv()
+# embeddings = OpenAIEmbeddings(
+#     model="text-embedding-3-small"
+# )
+# def create_docx_text(file_path:str):
+#     document=Document(file_path)
+#     text=""
+#     for paragraph in document.paragraphs:
+#         text=text+paragraph.text+"\n"
+#     for table in document.tables:
+#       for row in table.rows:
+#         for cell in row.cells:
+#             text += cell.text + " "
+#         text += "\n"
+#     return text
+# def create_docx_vector(file_path:str):
+#     text=create_docx_text(file_path)
+#     text_splitter = RecursiveCharacterTextSplitter(
+#         chunk_size=1000,
+#         chunk_overlap=200
+#     )
+
+#     docs = text_splitter.split_text(text)
+
+#     Chroma.from_texts(
+#         docs,
+#         embedding=embeddings,
+#         collection_name="docx_data",
+#         persist_directory="./RAG/vectorDB"
+#     )
+#     return "Docx vectorDB created successfully"
+
+
+from dotenv import load_dotenv
+from langchain_openai import OpenAIEmbeddings
+from langchain_text_splitters import RecursiveCharacterTextSplitter
+from langchain_chroma import Chroma
+from docx import Document
+
+from RAG.vector_utils import clear_collection
+
+load_dotenv()
+
+embeddings = OpenAIEmbeddings(
+    model="text-embedding-3-small"
+)
+
+
+def create_docx_text(file_path: str):
+
+    document = Document(file_path)
+
+    parts = [
+        paragraph.text
+        for paragraph in document.paragraphs
+        if paragraph.text.strip()
+    ]
+
+    for table in document.tables:
+
+        for row in table.rows:
+
+            parts.append(
+                " | ".join(cell.text for cell in row.cells)
+            )
+
+    return "\n".join(parts)
+
+
+def create_docx_vector(file_path: str):
+
+    text = create_docx_text(file_path).strip()
+
+    if not text:
+        raise ValueError(
+            "No text was found in this DOCX file."
+        )
+
+    splitter = RecursiveCharacterTextSplitter(
+        chunk_size=1000,
+        chunk_overlap=200
+    )
+
+    docs = splitter.split_text(text)
+
+    clear_collection("docx_data", embeddings)
+
+    Chroma.from_texts(
+        docs,
+        embedding=embeddings,
+        collection_name="docx_data",
+        persist_directory="./RAG/vectorDB",
+    )
+
+    return f"DOCX indexed successfully ({len(docs)} chunks)."
