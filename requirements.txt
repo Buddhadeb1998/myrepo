@@ -1,0 +1,11 @@
+streamlit
+pandas
+pypdf
+python-docx
+langchain-chroma
+langchain
+langchain-openai
+langchain-mcp-adapters
+mcp
+python-dotenv
+langchain-txt-splitters
