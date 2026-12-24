@@ -29,8 +29,8 @@ def configure_openai_api_key():
 
 
 configure_openai_api_key()
-from RAG.document_scanner import document_scanner
-from RAG.Excel_Agent import ask_document_sync
+from document_scanner import document_scanner
+from Excel_Agent import ask_document_sync
 
 BASE_DIR = Path(__file__).resolve().parent
 UPLOAD_DIR = BASE_DIR / "uploads"
