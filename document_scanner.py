@@ -40,10 +40,10 @@
 
 import os
 
-from .pdf_vector import create_pdf_vector
-from .Excel_vector import create_excel_Vector
-from .txt_vector import create_txt_vector
-from .doc_vector import create_docx_vector
+from pdf_vector import create_pdf_vector
+from Excel_vector import create_excel_Vector
+from txt_vector import create_txt_vector
+from doc_vector import create_docx_vector
 
 
 SUPPORTED_EXTENSIONS = {
