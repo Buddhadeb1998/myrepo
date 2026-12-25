@@ -1,257 +1,234 @@
-import os
-import hashlib
-from pathlib import Path
 import streamlit as st
-from dotenv import load_dotenv
-
-
-PROJECT_DIR = Path(__file__).resolve().parent
-load_dotenv(PROJECT_DIR / ".env")
-load_dotenv(PROJECT_DIR / "RAG" / ".env")
-
-
-def configure_openai_api_key():
-    if os.environ.get("OPENAI_API_KEY"):
-        return
-
-    try:
-        api_key = st.secrets["OPENAI_API_KEY"]
-    except (KeyError, FileNotFoundError) as exc:
-        raise RuntimeError(
-            "OPENAI_API_KEY is missing. Add it to Streamlit secrets."
-        ) from exc
-
-    if not api_key:
-        raise RuntimeError(
-            "OPENAI_API_KEY is empty. Add a valid key to Streamlit secrets."
-        )
-
-    os.environ["OPENAI_API_KEY"] = str(api_key)
-
-
-configure_openai_api_key()
-from document_scanner import document_scanner
-from Excel_Agent import ask_document_sync
-
-BASE_DIR = PROJECT_DIR
-UPLOAD_DIR = BASE_DIR / "uploads"
-UPLOAD_DIR.mkdir(exist_ok=True)
+import asyncio
+from Agent import run_legal_agent
 
 st.set_page_config(
-    page_title="Universal Document Assistant",
-    page_icon="📄",
+    page_title="NyayaPath | Legal Assistant",
+    page_icon="⚖️",
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="expanded"
 )
 
 st.markdown("""
 <style>
-    .block-container {
-        max-width: 1120px;
-        padding-top: 2rem;
-        padding-bottom: 2rem;
-    }
-    .hero {
-        padding: 1.35rem 1.5rem;
-        border: 1px solid rgba(128,128,128,.22);
-        border-radius: 16px;
-        margin-bottom: 1.2rem;
-    }
-    .hero h1 {
-        margin: 0 0 .35rem 0;
-        font-size: 1.8rem;
-    }
-    .hero p {
-        margin: 0;
-        opacity: .75;
-    }
-    [data-testid="stSidebar"] {
-        border-right: 1px solid rgba(128,128,128,.18);
-    }
-    .stChatMessage {
-        border-radius: 12px;
-    }
-    div[data-testid="stFileUploader"] {
-        padding: .4rem 0;
-    }
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+html, body, [class*="css"] {
+    font-family: 'Inter', sans-serif;
+}
+
+.stApp {
+    background: #F5F7FB;
+}
+
+.block-container {
+    max-width: 1050px;
+    padding-top: 2rem;
+}
+
+.hero {
+    background: linear-gradient(120deg, #101D35, #183D5B);
+    padding: 30px;
+    border-radius: 20px;
+    color: white;
+    margin-bottom: 25px;
+}
+
+.hero h1 {
+    color: white;
+    font-size: 34px;
+    font-weight: 800;
+    margin-bottom: 8px;
+}
+
+.hero p {
+    color: #D5E3F2;
+    font-size: 15px;
+}
+
+.section-card {
+    background: white;
+    border: 1px solid #E5EAF1;
+    border-radius: 14px;
+    padding: 17px;
+    margin-bottom: 10px;
+}
+
+div[data-testid="stChatMessage"] {
+    background: white;
+    border: 1px solid #E8EDF3;
+    border-radius: 15px;
+    padding: 15px;
+    margin-bottom: 12px;
+}
+
+.stChatInput textarea {
+    border-radius: 14px;
+}
+
+div.stButton > button {
+    border-radius: 10px;
+    font-weight: 600;
+    min-height: 42px;
+}
+
+footer {
+    visibility: hidden;
+}
 </style>
 """, unsafe_allow_html=True)
 
 
-# Session state
-if "indexed_path" not in st.session_state:
-    st.session_state.indexed_path = None
+# ---------------- SESSION STATE ----------------
+
+if "messages" not in st.session_state:
+    st.session_state.messages = []
 
 if "chat_history" not in st.session_state:
     st.session_state.chat_history = []
 
-if "display_messages" not in st.session_state:
-    st.session_state.display_messages = []
 
+# ---------------- SIDEBAR ----------------
 
-# Sidebar
 with st.sidebar:
+    st.markdown("## ⚖️ NyayaPath")
+    st.caption("Indian Divorce Legal Assistant")
 
-    st.markdown("## 📄 Document Assistant")
-    st.caption("Upload one file, index it, and ask questions.")
+    st.divider()
 
-    uploaded = st.file_uploader(
-        "Choose a document",
-        type=["pdf", "docx", "txt", "xlsx", "xls", "csv"],
-        help="Supported formats: PDF, DOCX, TXT, XLSX, XLS and CSV.",
-    )
+    st.markdown("### Legal Topics")
 
-    if uploaded is not None:
+    topics = {
+        "Divorce": "Explain divorce under Section 13 of Hindu Marriage Act.",
+        "Mutual Consent": "Explain mutual consent divorce under Section 13B.",
+        "Interim Maintenance": "Explain interim maintenance under Section 24.",
+        "Permanent Alimony": "Explain permanent alimony under Section 25.",
+        "Child Custody": "Explain child custody under Section 26."
+    }
 
-        suffix = Path(uploaded.name).suffix.lower()
-        safe_name = Path(uploaded.name).name
-        saved_path = UPLOAD_DIR / safe_name
+    for topic, question in topics.items():
+        if st.button(topic, use_container_width=True):
+            st.session_state.pending_question = question
 
-        upload_bytes = uploaded.getvalue()
+    st.divider()
 
-        upload_signature = (
-            uploaded.name,
-            hashlib.sha256(upload_bytes).hexdigest()
-        )
+    if st.button("＋ New Conversation", use_container_width=True):
+        st.session_state.messages = []
+        st.session_state.chat_history = []
+        st.rerun()
 
-        if st.session_state.get("uploaded_signature") != upload_signature:
-
-            saved_path.write_bytes(upload_bytes)
-
-            st.session_state.uploaded_signature = upload_signature
-            st.session_state.pending_path = str(saved_path.resolve())
-            st.session_state.pending_extension = suffix
-
-        st.caption(f"Selected: **{uploaded.name}**")
-
-        if st.button(
-            "Process document",
-            type="primary",
-            use_container_width=True
-        ):
-
-            try:
-                with st.spinner("Reading and indexing your document..."):
-
-                    result = document_scanner(
-                        st.session_state.pending_path
-                    )
-
-                st.session_state.indexed_path = st.session_state.pending_path
-                st.session_state.indexed_extension = st.session_state.pending_extension
-                st.session_state.indexed_name = uploaded.name
-
-                st.session_state.chat_history = []
-                st.session_state.display_messages = []
-
-                st.success(result)
-
-            except Exception as exc:
-                st.error(f"Could not process this file: {exc}")
-
-    # Active document
-    if st.session_state.indexed_path:
-
-        st.divider()
-
-        st.markdown("**Active document**")
-        st.write(st.session_state.indexed_name)
-
-        if st.button("Clear chat", use_container_width=True):
-
-            st.session_state.chat_history = []
-            st.session_state.display_messages = []
-
-            st.rerun()
+    st.markdown("---")
+    st.caption("Your conversations remain in this app session.")
 
 
-# Main page
+# ---------------- HEADER ----------------
+
 st.markdown("""
 <div class="hero">
-  <h1>Universal Document Assistant</h1>
-  <p>Ask questions, find information, summarize documents, and analyze spreadsheet data.</p>
+    <h1>⚖️ NyayaPath</h1>
+    <p>Your personal Indian Divorce Legal Information Assistant.</p>
+    <p>Ask questions about divorce, maintenance, alimony and child custody.</p>
 </div>
 """, unsafe_allow_html=True)
 
 
-# Before document upload
-if not st.session_state.indexed_path:
+# ---------------- TOPIC CARDS ----------------
 
-    left, right = st.columns([1.15, 1])
+st.markdown("### How can we help you?")
 
-    with left:
-        st.subheader("Get started")
+col1, col2, col3 = st.columns(3)
 
-        st.write(
-            "1. Upload one PDF, DOCX, TXT, Excel or CSV file from the sidebar.\n\n"
-            "2. Select **Process document** to extract and index its content.\n\n"
-            "3. Ask your questions below once processing is complete."
-        )
+with col1:
+    st.markdown("""
+    <div class="section-card">
+        <h4>⚖️ Divorce</h4>
+        <small>Section 13 · Divorce grounds</small>
+    </div>
+    """, unsafe_allow_html=True)
 
-    with right:
-        st.subheader("What you can ask")
+with col2:
+    st.markdown("""
+    <div class="section-card">
+        <h4>🤝 Mutual Consent</h4>
+        <small>Section 13B · Joint divorce</small>
+    </div>
+    """, unsafe_allow_html=True)
 
-        st.markdown(
-            "- **PDF / DOCX / TXT:** summaries, key points, and specific questions.\n"
-            "- **Excel / CSV:** row counts, columns, employee details, filters, totals and averages."
-        )
+with col3:
+    st.markdown("""
+    <div class="section-card">
+        <h4>💰 Maintenance</h4>
+        <small>Section 24 · Interim support</small>
+    </div>
+    """, unsafe_allow_html=True)
 
-    st.info("Upload and process a document to start chatting.")
+
+# ---------------- CHAT HISTORY ----------------
+
+st.markdown("### Legal Assistant Chat")
+
+for message in st.session_state.messages:
+    if message["role"] in ("user", "assistant"):
+        with st.chat_message(message["role"]):
+            st.markdown(message["content"])
 
 
-# After document indexing
-else:
+# ---------------- INPUT ----------------
 
-    st.caption(f"Active file: {st.session_state.indexed_name}")
+pending = st.session_state.pop("pending_question", None)
 
-    # Show previous messages
-    for item in st.session_state.display_messages:
+user_input = st.chat_input(
+    "Ask your legal question here..."
+)
 
-        with st.chat_message(item["role"]):
-            st.markdown(item["content"])
+if pending:
+    user_input = pending
 
-    # Chat input
-    prompt = st.chat_input("Ask a question about your document...")
+if user_input:
 
-    if prompt:
+    st.session_state.messages.append({
+        "role": "user",
+        "content": user_input
+    })
 
-        st.session_state.display_messages.append(
-            {"role": "user", "content": prompt}
-        )
+    with st.chat_message("user"):
+        st.markdown(user_input)
 
-        with st.chat_message("user"):
-            st.markdown(prompt)
+    with st.chat_message("assistant"):
+        with st.spinner("Reviewing relevant legal information..."):
 
-        with st.chat_message("assistant"):
+            try:
+                response = asyncio.run(
+                    run_legal_agent(st.session_state.messages)
+                )
 
-            with st.spinner("Thinking..."):
+                answer = response["messages"][-1].content
 
-                try:
-
-                    answer, updated_history = ask_document_sync(
-                        st.session_state.indexed_path,
-                        st.session_state.indexed_extension,
-                        prompt,
-                        st.session_state.chat_history,
+                if isinstance(answer, list):
+                    answer = "\n".join(
+                        item.get("text", "")
+                        for item in answer
+                        if isinstance(item, dict)
                     )
 
-                    st.session_state.chat_history = updated_history
+                st.markdown(answer)
 
-                    if isinstance(answer, list):
-                        answer = "\n".join(str(part) for part in answer)
+                st.session_state.messages.append({
+                    "role": "assistant",
+                    "content": answer
+                })
 
-                    st.markdown(answer)
+            except Exception as e:
+                st.error(
+                    "Unable to process your question. "
+                    "Please check API Key, dependencies and MCP setup."
+                )
+                st.exception(e)
 
-                    st.session_state.display_messages.append(
-                        {"role": "assistant", "content": answer}
-                    )
+st.divider()
 
-                except Exception as exc:
-
-                    error_text = f"Something went wrong: {exc}"
-
-                    st.error(error_text)
-
-                    st.session_state.display_messages.append(
-                        {"role": "assistant", "content": error_text}
-                    )
+st.caption(
+    "Disclaimer: NyayaPath provides general legal information, "
+    "not professional legal advice. Consult a qualified advocate "
+    "for advice about your individual case."
+)
