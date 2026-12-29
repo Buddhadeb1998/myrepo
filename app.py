@@ -1,11 +1,13 @@
 import os
 import hashlib
+import sys
 from pathlib import Path
 import streamlit as st
 from dotenv import load_dotenv
 
 RAG_DIR = Path(__file__).resolve().parent
 load_dotenv(RAG_DIR / ".env")
+sys.path.insert(0, str(RAG_DIR))
 
 def configure_openai_api_key():
     if os.environ.get("OPENAI_API_KEY"):
