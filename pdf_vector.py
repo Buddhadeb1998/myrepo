@@ -56,7 +56,7 @@ from langchain_openai import OpenAIEmbeddings
 from pypdf import PdfReader
 from langchain_chroma import Chroma
 
-from RAG.vector_utils import reset_vector_db
+from vector_utils import reset_vector_db
 
 RAG_DIR = Path(__file__).resolve().parent
 load_dotenv(RAG_DIR / ".env")
