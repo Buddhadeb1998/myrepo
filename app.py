@@ -4,11 +4,8 @@ from pathlib import Path
 import streamlit as st
 from dotenv import load_dotenv
 
-
-PROJECT_DIR = Path(__file__).resolve().parent
-load_dotenv(PROJECT_DIR / ".env")
-load_dotenv(PROJECT_DIR / "RAG" / ".env")
-
+RAG_DIR = Path(__file__).resolve().parent
+load_dotenv(RAG_DIR / ".env")
 
 def configure_openai_api_key():
     if os.environ.get("OPENAI_API_KEY"):
@@ -30,10 +27,16 @@ def configure_openai_api_key():
 
 
 configure_openai_api_key()
-from document_scanner import document_scanner
-from Excel_Agent import ask_document_sync
 
-BASE_DIR = PROJECT_DIR
+try:
+    from .document_scanner import document_scanner
+    from .Excel_Agent import ask_document_sync
+except ImportError:
+    from document_scanner import document_scanner
+    from Excel_Agent import ask_document_sync
+
+
+BASE_DIR = RAG_DIR
 UPLOAD_DIR = BASE_DIR / "uploads"
 UPLOAD_DIR.mkdir(exist_ok=True)
 
