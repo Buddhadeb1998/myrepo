@@ -25,10 +25,10 @@ def read(question:str):
     "Search relevent information from pdf_vector and If user asks questions about PDF, use read tool."
     print(file=sys.stderr)
     print(question,file=sys.stderr)
-    docs=vector.max_marginal_relevance_search(
+    docs=vector.similarity_search(
         question,
-        k=3,
-        fetch_k=20,
+        k=5,
+      
     )
     # for i,doc in enumerate(docs):
     #     print(f"{i+1}:",file=sys.stderr)
