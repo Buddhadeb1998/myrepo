@@ -10,3 +10,5 @@ mcp
 python-dotenv
 openpyxl
 langchain-text-splitters
+PyMuPDF
+easyocr
